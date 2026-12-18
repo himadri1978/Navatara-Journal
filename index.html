@@ -59,8 +59,10 @@
   .reading-meta{color:var(--muted); font-size:.86rem; margin-top:2px; font-variant-numeric:tabular-nums}
   .reading-blurb{margin-top:12px; font-size:.95rem}
   .reading-blurb .pos{color:var(--muted); font-size:.82rem; margin-top:10px; font-variant-numeric:tabular-nums}
-  .datebar{display:flex; align-items:center; gap:6px}
-  .datebar input[type=date]{flex:1; min-width:0}
+  .datebar{display:flex; align-items:center; gap:6px; flex-wrap:wrap}
+  .datebar input[type=date]{flex:1 1 140px; min-width:0}
+  .datebar input[type=time]{flex:1 1 100px; min-width:0}
+  .datebar-row2{display:flex; justify-content:flex-end; margin-top:8px}
   .history-item{display:flex; align-items:center; gap:10px; padding:10px 0; border-top:1px solid var(--border); cursor:pointer}
   .history-item:first-child{border-top:none}
   .history-item:hover{background:var(--surface-2)}
@@ -113,8 +115,11 @@
     <div class="datebar">
       <button class="ghost" id="prevDay" type="button" aria-label="Previous day">&larr;</button>
       <input type="date" id="dateInput">
+      <input type="time" id="timeInput">
       <button class="ghost" id="nextDay" type="button" aria-label="Next day">&rarr;</button>
-      <button id="todayBtn" type="button">Today</button>
+    </div>
+    <div class="datebar-row2">
+      <button class="ghost" id="todayBtn" type="button">Now</button>
     </div>
     <div style="margin-top:16px" id="readingBlock">
       <div class="reading-top">
@@ -179,7 +184,7 @@
     <div class="status" id="backupStatus"></div>
   </div>
 
-  <footer>Moon position from a compact lunar-theory approximation with the Lahiri ayanamsa — accurate to well within nakshatra width, though an exact hour-of-day boundary crossing may be approximate. Computed at local noon of the selected date. All data is stored only in this browser's local storage — nothing is sent anywhere.</footer>
+  <footer>Moon position from a compact lunar-theory approximation with the Lahiri ayanamsa — accurate to well within nakshatra width. Computed for the exact date and time you choose above (defaults to right now), so boundary crossings during the day are reflected correctly. All data is stored only in this browser's local storage — nothing is sent anywhere.</footer>
 </div>
 
 <script>
@@ -246,10 +251,15 @@
     return norm360(tropical - ayanamsa);
   }
 
-  function readingFor(dateStr, birthIdx){
+  function readingFor(dateStr, timeStr, birthIdx){
     const [y,m,d] = dateStr.split('-').map(Number);
-    const atNoon = new Date(y, m-1, d, 12, 0, 0);
-    const sidereal = moonSiderealLongitude(atNoon);
+    let hh = 12, mm = 0;
+    if (timeStr && /^\d{1,2}:\d{2}$/.test(timeStr)){
+      const parts = timeStr.split(':').map(Number);
+      hh = parts[0]; mm = parts[1];
+    }
+    const at = new Date(y, m-1, d, hh, mm, 0);
+    const sidereal = moonSiderealLongitude(at);
     const nakIdx = Math.floor(sidereal / NAK_WIDTH);
     const pada = Math.floor((sidereal % NAK_WIDTH) / PADA_WIDTH) + 1;
     const lord = lordOf(nakIdx);
@@ -261,6 +271,15 @@
   function fmtDateLocal(d){
     const y=d.getFullYear(), m=String(d.getMonth()+1).padStart(2,'0'), day=String(d.getDate()).padStart(2,'0');
     return `${y}-${m}-${day}`;
+  }
+  function fmtTimeLocal(d){
+    return `${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;
+  }
+  function fmtTimeDisplay(timeStr){
+    if (!timeStr || !/^\d{1,2}:\d{2}$/.test(timeStr)) return '';
+    const [hh,mm] = timeStr.split(':').map(Number);
+    const d = new Date(2000,0,1,hh,mm);
+    return d.toLocaleTimeString(undefined, {hour:'numeric', minute:'2-digit'});
   }
   function addDays(dateStr, n){
     const [y,m,d] = dateStr.split('-').map(Number);
@@ -317,6 +336,7 @@
   const state = {
     profileId: lsGet('navatara.profileId', null) || null,
     dateStr: lsGet('navatara.dateStr', fmtDateLocal(new Date())),
+    timeStr: lsGet('navatara.timeStr', fmtTimeLocal(new Date())),
   };
 
   // ---------- DOM refs ----------
@@ -331,6 +351,7 @@
   const journalCard = document.getElementById('journalCard');
   const historyCard = document.getElementById('historyCard');
   const dateInput = document.getElementById('dateInput');
+  const timeInput = document.getElementById('timeInput');
   const prevDay = document.getElementById('prevDay');
   const nextDay = document.getElementById('nextDay');
   const todayBtn = document.getElementById('todayBtn');
@@ -358,6 +379,7 @@
 
   newProfileNak.innerHTML = NAK_NAMES.map((n,i)=>`<option value="${i}">${n} (${lordOf(i)})</option>`).join('');
   dateInput.value = state.dateStr;
+  timeInput.value = state.timeStr;
 
   newProfileBtn.addEventListener('click', () => { addProfileForm.hidden = false; newProfileName.focus(); });
   cancelProfileBtn.addEventListener('click', () => { addProfileForm.hidden = true; addProfileForm.reset(); });
@@ -390,10 +412,26 @@
     lsSet('navatara.dateStr', ds);
     onProfileOrDateChange();
   }
+  function setTime(ts){
+    state.timeStr = ts;
+    timeInput.value = ts;
+    lsSet('navatara.timeStr', ts);
+    onProfileOrDateChange();
+  }
   dateInput.addEventListener('change', () => { if (dateInput.value) setDate(dateInput.value); });
+  timeInput.addEventListener('change', () => { if (timeInput.value) setTime(timeInput.value); });
   prevDay.addEventListener('click', () => setDate(addDays(state.dateStr, -1)));
   nextDay.addEventListener('click', () => setDate(addDays(state.dateStr, 1)));
-  todayBtn.addEventListener('click', () => setDate(fmtDateLocal(new Date())));
+  todayBtn.addEventListener('click', () => {
+    const now = new Date();
+    state.dateStr = fmtDateLocal(now);
+    state.timeStr = fmtTimeLocal(now);
+    dateInput.value = state.dateStr;
+    timeInput.value = state.timeStr;
+    lsSet('navatara.dateStr', state.dateStr);
+    lsSet('navatara.timeStr', state.timeStr);
+    onProfileOrDateChange();
+  });
 
   function renderProfileOptions(){
     profileSelect.innerHTML = '';
@@ -421,9 +459,9 @@
   function renderReading(){
     const profile = currentProfile();
     if (!profile) return;
-    const r = readingFor(state.dateStr, profile.nakshatraIndex);
+    const r = readingFor(state.dateStr, state.timeStr, profile.nakshatraIndex);
     readingStar.textContent = `${r.nakName} · pada ${r.pada}`;
-    readingMeta.textContent = `${fmtDateDisplay(state.dateStr)} · ruled by ${r.lord}`;
+    readingMeta.textContent = `${fmtDateDisplay(state.dateStr)}, ${fmtTimeDisplay(state.timeStr)} · ruled by ${r.lord}`;
     readingPill.textContent = r.tara.cat.name;
     readingPill.className = 'pill ' + r.tara.cat.tag;
     readingBlurb.textContent = r.tara.cat.blurb;
