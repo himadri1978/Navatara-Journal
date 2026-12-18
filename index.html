@@ -83,10 +83,71 @@
 </style>
 </head>
 <body>
-<div class="wrap">
+<div class="wrap" id="lockWrap">
   <div>
     <h1>Navatara <em>journal</em></h1>
-    <div class="sub">Track how each day's transiting Moon sits against your own birth star. Offline copy — everything below is saved only in this browser.</div>
+    <div class="sub">Track how each day's transiting Moon sits against your own birth star. Offline copy — everything is saved only in this browser, encrypted with your own passphrase.</div>
+  </div>
+
+  <div class="card" id="setupCard" hidden>
+    <h3 style="font-size:1rem" id="setupTitle">Set a passphrase</h3>
+    <div class="sub" style="margin-top:2px" id="setupDesc">This encrypts everything you enter here, so it's unreadable to anyone who opens this page without it. There's no password reset — if you forget it, this browser's data can't be recovered, only replaced by restoring a backup.</div>
+    <form id="setupForm" class="addform">
+      <div class="row">
+        <input type="password" id="setupPass" placeholder="New passphrase" style="flex:1" required autocomplete="new-password">
+      </div>
+      <div class="row">
+        <input type="password" id="setupPassConfirm" placeholder="Confirm passphrase" style="flex:1" required autocomplete="new-password">
+      </div>
+      <div class="row">
+        <button type="submit" class="primary">Create &amp; start</button>
+      </div>
+    </form>
+    <div class="status" id="setupStatus"></div>
+    <div class="row" style="margin-top:14px">
+      <button class="ghost" id="showRestoreFromSetupBtn" type="button">Restore from a backup file instead</button>
+    </div>
+  </div>
+
+  <div class="card" id="unlockCard" hidden>
+    <h3 style="font-size:1rem">Enter your passphrase</h3>
+    <form id="unlockForm" class="addform">
+      <div class="row">
+        <input type="password" id="unlockPass" placeholder="Passphrase" style="flex:1" required autocomplete="current-password">
+      </div>
+      <div class="row">
+        <button type="submit" class="primary">Unlock</button>
+      </div>
+    </form>
+    <div class="status" id="unlockStatus"></div>
+    <div class="row" style="margin-top:14px">
+      <button class="ghost" id="showRestoreFromUnlockBtn" type="button">Forgot it? Restore from a backup file</button>
+    </div>
+  </div>
+
+  <div class="card" id="restoreCard" hidden>
+    <h3 style="font-size:1rem">Restore from a backup file</h3>
+    <div class="sub" style="margin-top:2px">Choose a backup file you exported earlier, and enter the passphrase it was encrypted with. This replaces whatever is currently locked in this browser.</div>
+    <form id="restoreForm" class="addform">
+      <div class="row">
+        <input type="file" id="restoreFile" accept="application/json" required>
+      </div>
+      <div class="row">
+        <input type="password" id="restorePass" placeholder="Passphrase for that backup" style="flex:1" required autocomplete="current-password">
+      </div>
+      <div class="row">
+        <button type="submit" class="primary">Decrypt &amp; restore</button>
+        <button type="button" class="ghost" id="cancelRestoreBtn">Cancel</button>
+      </div>
+    </form>
+    <div class="status" id="restoreStatus"></div>
+  </div>
+</div>
+
+<div class="wrap" id="appWrap" hidden>
+  <div>
+    <h1>Navatara <em>journal</em></h1>
+    <div class="sub">Track how each day's transiting Moon sits against your own birth star. Offline copy — everything below is saved only in this browser, encrypted with your passphrase.</div>
   </div>
 
   <div class="card" id="profileCard">
@@ -210,16 +271,21 @@
 
   <div class="card" id="backupCard">
     <h3 style="font-size:1rem">Backup</h3>
-    <div class="sub" style="margin-top:2px">Everything here lives only in this browser. Export a backup file to move it to another device or browser, or import one back in.</div>
+    <div class="sub" style="margin-top:2px">Everything here lives only in this browser, encrypted with your passphrase. Export a backup file — it stays encrypted with the same passphrase — to move your data to another device or browser, or import one back in.</div>
     <div class="row" style="margin-top:10px">
       <button id="exportBtn" type="button">Export data</button>
       <button id="importBtn" type="button">Import data</button>
       <input type="file" id="importFile" accept="application/json" hidden>
     </div>
+    <div class="row" id="importPassRow" hidden style="margin-top:8px">
+      <input type="password" id="importPass" placeholder="Passphrase for that backup file" style="flex:1">
+      <button class="primary" id="confirmImportBtn" type="button">Decrypt &amp; merge</button>
+      <button class="ghost" id="cancelImportBtn" type="button">Cancel</button>
+    </div>
     <div class="status" id="backupStatus"></div>
   </div>
 
-  <footer>Moon position from a compact lunar-theory approximation with the Lahiri ayanamsa — accurate to well within nakshatra width. Computed for the exact date and time you choose above (defaults to right now), so boundary crossings during the day are reflected correctly. All data is stored only in this browser's local storage — nothing is sent anywhere.</footer>
+  <footer>Moon position from a compact lunar-theory approximation with the Lahiri ayanamsa — accurate to well within nakshatra width. Computed for the exact date and time you choose above (defaults to right now), so boundary crossings during the day are reflected correctly. All data is stored only in this browser's local storage, encrypted with your passphrase — nothing is sent anywhere.</footer>
 </div>
 
 <script>
@@ -327,7 +393,38 @@
   }
   function uid(){ return 'id' + Date.now().toString(36) + Math.random().toString(36).slice(2,8); }
 
-  // ---------- local storage store ----------
+  // ---------- crypto helpers ----------
+  const PBKDF2_ITERATIONS = 200000;
+  function randomBytes(n){ const a = new Uint8Array(n); crypto.getRandomValues(a); return a; }
+  function b64FromBytes(bytes){ let s=''; for (let i=0;i<bytes.length;i++) s += String.fromCharCode(bytes[i]); return btoa(s); }
+  function bytesFromB64(b64){ const s = atob(b64); const bytes = new Uint8Array(s.length); for (let i=0;i<s.length;i++) bytes[i]=s.charCodeAt(i); return bytes; }
+  async function deriveKey(passphrase, saltBytes){
+    const enc = new TextEncoder();
+    const baseKey = await crypto.subtle.importKey('raw', enc.encode(passphrase), 'PBKDF2', false, ['deriveKey']);
+    return crypto.subtle.deriveKey(
+      { name: 'PBKDF2', salt: saltBytes, iterations: PBKDF2_ITERATIONS, hash: 'SHA-256' },
+      baseKey,
+      { name: 'AES-GCM', length: 256 },
+      false,
+      ['encrypt','decrypt']
+    );
+  }
+  async function encryptJSON(obj, key){
+    const iv = randomBytes(12);
+    const enc = new TextEncoder();
+    const data = enc.encode(JSON.stringify(obj));
+    const cipherBuf = await crypto.subtle.encrypt({name:'AES-GCM', iv}, key, data);
+    return { iv: b64FromBytes(iv), data: b64FromBytes(new Uint8Array(cipherBuf)) };
+  }
+  async function decryptJSON(payload, key){
+    const iv = bytesFromB64(payload.iv);
+    const cipherBytes = bytesFromB64(payload.data);
+    const plainBuf = await crypto.subtle.decrypt({name:'AES-GCM', iv}, key, cipherBytes);
+    const dec = new TextDecoder();
+    return JSON.parse(dec.decode(plainBuf));
+  }
+
+  // ---------- encrypted vault ----------
   const STORE_KEY = 'navatara.store.v1';
   function defaultResources(){
     return [
@@ -345,29 +442,219 @@
       },
     ];
   }
-  function loadStore(){
+  function normalizeStore(obj){
+    return {
+      profiles: Array.isArray(obj && obj.profiles) ? obj.profiles : [],
+      journal: (obj && obj.journal && typeof obj.journal === 'object') ? obj.journal : {},
+      resources: Array.isArray(obj && obj.resources) ? obj.resources : [],
+    };
+  }
+  function classifyStoredData(){
+    const raw = localStorage.getItem(STORE_KEY);
+    if (!raw) return { kind: 'none' };
+    let parsed;
+    try{ parsed = JSON.parse(raw); }catch(e){ return { kind: 'none' }; }
+    if (parsed && typeof parsed === 'object' && typeof parsed.salt === 'string' && typeof parsed.iv === 'string' && typeof parsed.data === 'string'){
+      return { kind: 'vault' };
+    }
+    if (parsed && typeof parsed === 'object' && (Array.isArray(parsed.profiles) || (parsed.journal && typeof parsed.journal === 'object') || Array.isArray(parsed.resources))){
+      return { kind: 'legacy', data: parsed };
+    }
+    return { kind: 'none' };
+  }
+
+  let sessionKey = null;
+  let currentSaltB64 = null;
+  let store = { profiles: [], journal: {}, resources: [] };
+
+  async function saveStore(){
+    if (!sessionKey || !currentSaltB64) return false;
     try{
-      const raw = localStorage.getItem(STORE_KEY);
-      if (!raw) return { profiles: [], journal: {}, resources: defaultResources() };
-      const parsed = JSON.parse(raw);
-      return {
-        profiles: Array.isArray(parsed.profiles) ? parsed.profiles : [],
-        journal: (parsed.journal && typeof parsed.journal === 'object') ? parsed.journal : {},
-        resources: Array.isArray(parsed.resources) ? parsed.resources : [],
-      };
+      const enc = await encryptJSON(store, sessionKey);
+      const payload = { v: 1, salt: currentSaltB64, iv: enc.iv, data: enc.data };
+      localStorage.setItem(STORE_KEY, JSON.stringify(payload));
+      return true;
     }catch(e){
-      return { profiles: [], journal: {}, resources: [] };
+      return false;
     }
   }
-  function saveStore(store){
-    try{ localStorage.setItem(STORE_KEY, JSON.stringify(store)); return true; }
-    catch(e){ return false; }
+
+  async function createVault(passphrase){
+    const salt = randomBytes(16);
+    currentSaltB64 = b64FromBytes(salt);
+    sessionKey = await deriveKey(passphrase, salt);
+    store = { profiles: [], journal: {}, resources: defaultResources() };
+    const ok = await saveStore();
+    if (!ok){
+      sessionKey = null; currentSaltB64 = null;
+      throw new Error('Could not save — storage may be full or blocked.');
+    }
   }
+
+  // Encrypts data that was saved before passphrase protection existed (plain JSON
+  // under the same storage key). The old plaintext is only overwritten once the
+  // encrypted save below succeeds.
+  async function migrateLegacyStore(passphrase, legacyData){
+    const salt = randomBytes(16);
+    currentSaltB64 = b64FromBytes(salt);
+    sessionKey = await deriveKey(passphrase, salt);
+    store = normalizeStore(legacyData);
+    const ok = await saveStore();
+    if (!ok){
+      sessionKey = null; currentSaltB64 = null;
+      throw new Error('Could not save — storage may be full or blocked.');
+    }
+  }
+
+  async function unlockVault(passphrase){
+    const raw = localStorage.getItem(STORE_KEY);
+    if (!raw) return false;
+    let vault;
+    try{ vault = JSON.parse(raw); }catch(e){ return false; }
+    if (!vault || !vault.salt || !vault.iv || !vault.data) return false;
+    const salt = bytesFromB64(vault.salt);
+    const key = await deriveKey(passphrase, salt);
+    try{
+      const decrypted = await decryptJSON({ iv: vault.iv, data: vault.data }, key);
+      store = normalizeStore(decrypted);
+      sessionKey = key;
+      currentSaltB64 = vault.salt;
+      return true;
+    }catch(e){
+      return false; // wrong passphrase, or corrupted data
+    }
+  }
+
+  async function restoreFromBackup(fileText, passphrase){
+    let vault;
+    try{ vault = JSON.parse(fileText); }catch(e){ throw new Error('That file doesn\u2019t look like a Navatara backup.'); }
+    if (!vault || !vault.salt || !vault.iv || !vault.data) throw new Error('That file doesn\u2019t look like a Navatara backup.');
+    const salt = bytesFromB64(vault.salt);
+    const key = await deriveKey(passphrase, salt);
+    let decrypted;
+    try{
+      decrypted = await decryptJSON({ iv: vault.iv, data: vault.data }, key);
+    }catch(e){
+      throw new Error('Wrong passphrase for that backup file.');
+    }
+    const newSalt = randomBytes(16);
+    currentSaltB64 = b64FromBytes(newSalt);
+    sessionKey = await deriveKey(passphrase, newSalt);
+    store = normalizeStore(decrypted);
+    const ok = await saveStore();
+    if (!ok) throw new Error('Could not save — storage may be full or blocked.');
+  }
+
   function lsGet(k, fallback){ try{ const v = localStorage.getItem(k); return v===null?fallback:v; }catch(e){ return fallback; } }
   function lsSet(k, v){ try{ localStorage.setItem(k, v); }catch(e){} }
 
+  // ---------- lock screen ----------
+  const lockWrap = document.getElementById('lockWrap');
+  const appWrap = document.getElementById('appWrap');
+  const setupCard = document.getElementById('setupCard');
+  const setupTitle = document.getElementById('setupTitle');
+  const setupDesc = document.getElementById('setupDesc');
+  const setupForm = document.getElementById('setupForm');
+  const setupPass = document.getElementById('setupPass');
+  const setupPassConfirm = document.getElementById('setupPassConfirm');
+  const setupStatus = document.getElementById('setupStatus');
+  const showRestoreFromSetupBtn = document.getElementById('showRestoreFromSetupBtn');
+  const unlockCard = document.getElementById('unlockCard');
+  const unlockForm = document.getElementById('unlockForm');
+  const unlockPass = document.getElementById('unlockPass');
+  const unlockStatus = document.getElementById('unlockStatus');
+  const showRestoreFromUnlockBtn = document.getElementById('showRestoreFromUnlockBtn');
+  const restoreCard = document.getElementById('restoreCard');
+  const restoreForm = document.getElementById('restoreForm');
+  const restoreFile = document.getElementById('restoreFile');
+  const restorePass = document.getElementById('restorePass');
+  const restoreStatus = document.getElementById('restoreStatus');
+  const cancelRestoreBtn = document.getElementById('cancelRestoreBtn');
+
+  let restoreReturnTo = 'unlock';
+  function showLockCard(which){
+    setupCard.hidden = which !== 'setup';
+    unlockCard.hidden = which !== 'unlock';
+    restoreCard.hidden = which !== 'restore';
+  }
+  function enterApp(){
+    lockWrap.hidden = true;
+    appWrap.hidden = false;
+    startApp();
+  }
+
+  const storedState = classifyStoredData();
+  let legacyData = null;
+  if (storedState.kind === 'vault'){
+    showLockCard('unlock');
+  } else if (storedState.kind === 'legacy'){
+    legacyData = storedState.data;
+    setupTitle.textContent = 'Secure your existing journal';
+    setupDesc.textContent = 'This browser already has a journal saved from before passphrase protection existed. Set a passphrase now to encrypt it going forward — your existing profiles and entries will carry over.';
+    showLockCard('setup');
+  } else {
+    showLockCard('setup');
+  }
+
+  setupForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const p1 = setupPass.value, p2 = setupPassConfirm.value;
+    if (p1.length < 6){ setupStatus.textContent = 'Use at least 6 characters.'; return; }
+    if (p1 !== p2){ setupStatus.textContent = 'Passphrases don\u2019t match.'; return; }
+    const btn = setupForm.querySelector('button[type=submit]');
+    btn.disabled = true;
+    try{
+      if (legacyData){
+        await migrateLegacyStore(p1, legacyData);
+      } else {
+        await createVault(p1);
+      }
+      enterApp();
+    }catch(err){
+      setupStatus.textContent = err.message || 'Something went wrong.';
+    }finally{
+      btn.disabled = false;
+    }
+  });
+
+  unlockForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn = unlockForm.querySelector('button[type=submit]');
+    btn.disabled = true;
+    unlockStatus.textContent = '';
+    try{
+      const ok = await unlockVault(unlockPass.value);
+      if (ok) enterApp();
+      else unlockStatus.textContent = 'Wrong passphrase — try again.';
+    }finally{
+      btn.disabled = false;
+    }
+  });
+
+  showRestoreFromSetupBtn.addEventListener('click', () => { restoreReturnTo = 'setup'; restoreStatus.textContent = ''; showLockCard('restore'); });
+  showRestoreFromUnlockBtn.addEventListener('click', () => { restoreReturnTo = 'unlock'; restoreStatus.textContent = ''; showLockCard('restore'); });
+  cancelRestoreBtn.addEventListener('click', () => { showLockCard(restoreReturnTo); });
+
+  restoreForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const file = restoreFile.files[0];
+    if (!file){ restoreStatus.textContent = 'Choose a backup file first.'; return; }
+    const btn = restoreForm.querySelector('button[type=submit]');
+    btn.disabled = true;
+    restoreStatus.textContent = 'Decrypting…';
+    try{
+      const text = await file.text();
+      await restoreFromBackup(text, restorePass.value);
+      enterApp();
+    }catch(err){
+      restoreStatus.textContent = err.message || 'Could not restore that file.';
+    }finally{
+      btn.disabled = false;
+    }
+  });
+
+  function startApp(){
   // ---------- state ----------
-  const store = loadStore();
   const state = {
     profileId: lsGet('navatara.profileId', null) || null,
     dateStr: lsGet('navatara.dateStr', fmtDateLocal(new Date())),
@@ -421,6 +708,10 @@
   const exportBtn = document.getElementById('exportBtn');
   const importBtn = document.getElementById('importBtn');
   const importFile = document.getElementById('importFile');
+  const importPassRow = document.getElementById('importPassRow');
+  const importPass = document.getElementById('importPass');
+  const confirmImportBtn = document.getElementById('confirmImportBtn');
+  const cancelImportBtn = document.getElementById('cancelImportBtn');
   const backupStatus = document.getElementById('backupStatus');
 
   const NAK_OPTIONS = NAK_NAMES.map((n,i)=>`<option value="${i}">${n} (${lordOf(i)})</option>`).join('');
@@ -435,7 +726,7 @@
   newProfileBtn.addEventListener('click', () => { editProfileForm.hidden = true; addProfileForm.hidden = false; newProfileName.focus(); });
   cancelProfileBtn.addEventListener('click', () => { addProfileForm.hidden = true; addProfileForm.reset(); });
 
-  addProfileForm.addEventListener('submit', (e) => {
+  addProfileForm.addEventListener('submit', async (e) => {
     e.preventDefault();
     const name = newProfileName.value.trim();
     if (!name) return;
@@ -444,7 +735,7 @@
     const ascIdx = lagnaVal === '' ? null : Number(lagnaVal);
     const p = { id: uid(), name, nakshatraIndex: nakIdx, ascendantNakshatraIndex: ascIdx, createdAt: Date.now() };
     store.profiles.push(p);
-    saveStore(store);
+    await saveStore();
     addProfileForm.hidden = true;
     addProfileForm.reset();
     state.profileId = p.id;
@@ -464,7 +755,7 @@
   });
   cancelEditProfileBtn.addEventListener('click', () => { editProfileForm.hidden = true; });
 
-  editProfileForm.addEventListener('submit', (e) => {
+  editProfileForm.addEventListener('submit', async (e) => {
     e.preventDefault();
     const p = currentProfile();
     if (!p) return;
@@ -474,7 +765,7 @@
     p.nakshatraIndex = Number(editProfileNak.value);
     const lagnaVal = editProfileLagnaNak.value;
     p.ascendantNakshatraIndex = lagnaVal === '' ? null : Number(lagnaVal);
-    saveStore(store);
+    await saveStore();
     editProfileForm.hidden = true;
     renderProfileOptions();
     onProfileOrDateChange();
@@ -570,7 +861,7 @@
     saveStatus.textContent = '';
   }
 
-  saveBtn.addEventListener('click', () => {
+  saveBtn.addEventListener('click', async () => {
     if (!state.profileId) return;
     store.journal[journalKey()] = {
       profileId: state.profileId,
@@ -578,7 +869,7 @@
       note: journalText.value,
       updatedAt: Date.now(),
     };
-    const ok = saveStore(store);
+    const ok = await saveStore();
     saveStatus.textContent = ok ? 'Saved.' : 'Could not save — storage may be full or blocked.';
     if (ok) setTimeout(() => { if (saveStatus.textContent === 'Saved.') saveStatus.textContent = ''; }, 2500);
     renderHistoryList();
@@ -616,13 +907,13 @@
   // ---------- resources ----------
   newResourceBtn.addEventListener('click', () => { addResourceForm.hidden = false; newResourceTitle.focus(); });
   cancelResourceBtn.addEventListener('click', () => { addResourceForm.hidden = true; addResourceForm.reset(); });
-  addResourceForm.addEventListener('submit', (e) => {
+  addResourceForm.addEventListener('submit', async (e) => {
     e.preventDefault();
     const title = newResourceTitle.value.trim();
     const url = newResourceUrl.value.trim();
     if (!title || !url) return;
     store.resources.push({ id: uid(), title, url, createdAt: Date.now() });
-    saveStore(store);
+    await saveStore();
     addResourceForm.hidden = true;
     addResourceForm.reset();
     renderResourceList();
@@ -654,7 +945,9 @@
 
   // ---------- backup ----------
   exportBtn.addEventListener('click', () => {
-    const blob = new Blob([JSON.stringify(store, null, 2)], { type: 'application/json' });
+    const raw = localStorage.getItem(STORE_KEY);
+    if (!raw){ backupStatus.textContent = 'Nothing to export yet.'; return; }
+    const blob = new Blob([raw], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -663,46 +956,69 @@
     a.click();
     a.remove();
     URL.revokeObjectURL(url);
-    backupStatus.textContent = 'Backup downloaded.';
-    setTimeout(() => { backupStatus.textContent = ''; }, 3000);
+    backupStatus.textContent = 'Encrypted backup downloaded — protected by your passphrase.';
+    setTimeout(() => { backupStatus.textContent = ''; }, 4000);
   });
 
+  let pendingImportFile = null;
   importBtn.addEventListener('click', () => importFile.click());
   importFile.addEventListener('change', () => {
     const file = importFile.files && importFile.files[0];
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
+    pendingImportFile = file;
+    importPass.value = '';
+    importPassRow.hidden = false;
+    importPass.focus();
+  });
+  cancelImportBtn.addEventListener('click', () => {
+    pendingImportFile = null;
+    importFile.value = '';
+    importPassRow.hidden = true;
+  });
+  confirmImportBtn.addEventListener('click', async () => {
+    if (!pendingImportFile) return;
+    confirmImportBtn.disabled = true;
+    backupStatus.textContent = 'Decrypting…';
+    try{
+      const text = await pendingImportFile.text();
+      let vault;
+      try{ vault = JSON.parse(text); }catch(e){ throw new Error('That file doesn\u2019t look like a Navatara backup.'); }
+      if (!vault || !vault.salt || !vault.iv || !vault.data) throw new Error('That file doesn\u2019t look like a Navatara backup.');
+      const salt = bytesFromB64(vault.salt);
+      const key = await deriveKey(importPass.value, salt);
+      let decrypted;
       try{
-        const parsed = JSON.parse(String(reader.result));
-        const incoming = {
-          profiles: Array.isArray(parsed.profiles) ? parsed.profiles : [],
-          journal: (parsed.journal && typeof parsed.journal === 'object') ? parsed.journal : {},
-          resources: Array.isArray(parsed.resources) ? parsed.resources : [],
-        };
-        const existingProfileIds = new Set(store.profiles.map(p => p.id));
-        for (const p of incoming.profiles){ if (!existingProfileIds.has(p.id)) store.profiles.push(p); }
-        Object.assign(store.journal, incoming.journal);
-        const existingResIds = new Set(store.resources.map(r => r.id));
-        for (const r of incoming.resources){ if (!existingResIds.has(r.id)) store.resources.push(r); }
-        saveStore(store);
-        renderProfileOptions();
-        onProfileOrDateChange();
-        renderResourceList();
-        backupStatus.textContent = 'Backup imported and merged in.';
+        decrypted = await decryptJSON({ iv: vault.iv, data: vault.data }, key);
       }catch(e){
-        backupStatus.textContent = 'That file could not be read as a backup.';
+        throw new Error('Wrong passphrase for that backup file.');
       }
+      const incoming = normalizeStore(decrypted);
+      const existingProfileIds = new Set(store.profiles.map(p => p.id));
+      for (const p of incoming.profiles){ if (!existingProfileIds.has(p.id)) store.profiles.push(p); }
+      Object.assign(store.journal, incoming.journal);
+      const existingResIds = new Set(store.resources.map(r => r.id));
+      for (const r of incoming.resources){ if (!existingResIds.has(r.id)) store.resources.push(r); }
+      await saveStore();
+      renderProfileOptions();
+      onProfileOrDateChange();
+      renderResourceList();
+      backupStatus.textContent = 'Backup imported and merged in.';
+      importPassRow.hidden = true;
+      pendingImportFile = null;
       importFile.value = '';
+    }catch(err){
+      backupStatus.textContent = err.message || 'That file could not be read as a backup.';
+    }finally{
+      confirmImportBtn.disabled = false;
       setTimeout(() => { backupStatus.textContent = ''; }, 4000);
-    };
-    reader.readAsText(file);
+    }
   });
 
   // ---------- boot ----------
   renderProfileOptions();
   onProfileOrDateChange();
   renderResourceList();
+  } // end startApp
 </script>
 </body>
 </html>
