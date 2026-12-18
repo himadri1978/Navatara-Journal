@@ -42,6 +42,17 @@ Both update together as you move through dates; the Ascendant reading only
 appears if you've set one. You can add or change a profile's Ascendant
 Nakshatra at any time using the **Edit** button next to the profile picker.
 
+## Multiple entries per day
+
+Each save adds a new, timestamped entry rather than overwriting what's
+already there for that day — if your understanding of a situation shifts
+partway through the day, just write a fresh entry rather than editing the
+old one. All of a day's entries show up together, in the order you wrote
+them, each carrying its own timestamp and a snapshot of what the Tara
+reading looked like at that exact moment (so you can later see which
+reading was showing when you wrote each one). Entries aren't editable or
+deletable once saved — the journal is a running record, not a draft.
+
 ## Exact date and time
 
 The reading is calculated for the exact date and time shown at the top of

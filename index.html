@@ -75,6 +75,10 @@
   .res-item span.plain{flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--fg)}
   .history-date{font-variant-numeric:tabular-nums; font-size:.85rem; color:var(--muted); min-width:84px}
   .history-note{flex:1; min-width:0; font-size:.88rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+  .entry-item{padding:10px 0; border-top:1px solid var(--border)}
+  .entry-item:first-child{border-top:none}
+  .entry-meta{font-size:.78rem; color:var(--muted); font-variant-numeric:tabular-nums; margin-bottom:4px}
+  .entry-note{font-size:.9rem; white-space:pre-wrap}
   .empty{color:var(--muted); font-size:.9rem; padding:8px 0}
   .addform{display:flex; flex-direction:column; gap:10px; margin-top:10px}
   .note{font-size:.78rem; color:var(--muted); margin-top:4px}
@@ -233,13 +237,16 @@
 
   <div class="card" id="journalCard" hidden>
     <div class="row between">
-      <h3 style="font-size:1rem">Journal entry</h3>
+      <h3 style="font-size:1rem">Add an entry</h3>
       <span class="status" id="saveStatus"></span>
     </div>
+    <div class="sub" style="margin-top:2px">Each save adds a new, timestamped entry for this day — earlier entries aren't changed.</div>
     <textarea id="journalText" rows="5" placeholder="What did this day feel like? Any friction, ease, or pattern worth remembering…" style="margin-top:10px"></textarea>
     <div class="row" style="margin-top:10px">
       <button class="primary" id="saveBtn" type="button">Save entry</button>
     </div>
+    <div id="dayEntriesList" style="margin-top:6px"></div>
+    <div class="empty" id="dayEntriesEmpty" hidden>No entries yet for this day.</div>
   </div>
 
   <div class="card" id="historyCard" hidden>
@@ -369,6 +376,29 @@
     return { nakIdx, nakName: NAK_NAMES[nakIdx], pada, lord, tara };
   }
 
+  // Captures what the reading looked like at a given moment, for a given profile —
+  // stored alongside a journal entry so it stays attached to that entry permanently,
+  // even if the reading itself would look different if recalculated later.
+  function computeSnapshot(dateStr, timeStr, profile){
+    const r = readingFor(dateStr, timeStr, profile.nakshatraIndex);
+    const snap = {
+      nakName: r.nakName,
+      pada: r.pada,
+      lord: r.lord,
+      janma: { taraName: r.tara.cat.name, taraTag: r.tara.cat.tag, position: r.tara.position },
+      lagna: null,
+    };
+    const ascIdx = profile.ascendantNakshatraIndex;
+    if (ascIdx !== null && ascIdx !== undefined){
+      const lagnaTara = taraFor(ascIdx, r.nakIdx);
+      snap.lagna = { taraName: lagnaTara.cat.name, taraTag: lagnaTara.cat.tag, position: lagnaTara.position };
+    }
+    return snap;
+  }
+  function fmtClockTime(ms){
+    return new Date(ms).toLocaleTimeString(undefined, {hour:'numeric', minute:'2-digit'});
+  }
+
   // ---------- helpers ----------
   function fmtDateLocal(d){
     const y=d.getFullYear(), m=String(d.getMonth()+1).padStart(2,'0'), day=String(d.getDate()).padStart(2,'0');
@@ -444,11 +474,36 @@
     ];
   }
   function normalizeStore(obj){
-    return {
-      profiles: Array.isArray(obj && obj.profiles) ? obj.profiles : [],
-      journal: (obj && obj.journal && typeof obj.journal === 'object') ? obj.journal : {},
-      resources: Array.isArray(obj && obj.resources) ? obj.resources : [],
-    };
+    const profiles = Array.isArray(obj && obj.profiles) ? obj.profiles : [];
+    const resources = Array.isArray(obj && obj.resources) ? obj.resources : [];
+    let entries;
+    if (Array.isArray(obj && obj.entries)){
+      entries = obj.entries;
+    } else if (obj && obj.journal && typeof obj.journal === 'object'){
+      // Migrate the old one-note-per-day shape into the new entries list.
+      entries = [];
+      for (const key of Object.keys(obj.journal)){
+        const old = obj.journal[key];
+        if (!old || !old.note || !String(old.note).trim()) continue;
+        const profile = profiles.find(p => p.id === old.profileId);
+        const timeStr = '12:00';
+        let snapshot = null;
+        if (profile && old.date){
+          try{ snapshot = computeSnapshot(old.date, timeStr, profile); }catch(e){ snapshot = null; }
+        }
+        entries.push({
+          id: uid(),
+          profileId: old.profileId,
+          date: old.date,
+          createdAt: old.updatedAt || Date.now(),
+          note: old.note,
+          snapshot,
+        });
+      }
+    } else {
+      entries = [];
+    }
+    return { profiles, entries, resources };
   }
   function classifyStoredData(){
     const raw = localStorage.getItem(STORE_KEY);
@@ -466,7 +521,7 @@
 
   let sessionKey = null;
   let currentSaltB64 = null;
-  let store = { profiles: [], journal: {}, resources: [] };
+  let store = { profiles: [], entries: [], resources: [] };
 
   async function saveStore(){
     if (!sessionKey || !currentSaltB64) return false;
@@ -484,7 +539,7 @@
     const salt = randomBytes(16);
     currentSaltB64 = b64FromBytes(salt);
     sessionKey = await deriveKey(passphrase, salt);
-    store = { profiles: [], journal: {}, resources: defaultResources() };
+    store = { profiles: [], entries: [], resources: defaultResources() };
     const ok = await saveStore();
     if (!ok){
       sessionKey = null; currentSaltB64 = null;
@@ -697,6 +752,8 @@
   const journalText = document.getElementById('journalText');
   const saveBtn = document.getElementById('saveBtn');
   const saveStatus = document.getElementById('saveStatus');
+  const dayEntriesList = document.getElementById('dayEntriesList');
+  const dayEntriesEmpty = document.getElementById('dayEntriesEmpty');
   const historyList = document.getElementById('historyList');
   const historyEmpty = document.getElementById('historyEmpty');
   const newResourceBtn = document.getElementById('newResourceBtn');
@@ -854,54 +911,93 @@
     }
   }
 
-  function journalKey(){ return `${state.profileId}_${state.dateStr}`; }
-
-  function loadJournalEntry(){
-    const entry = store.journal[journalKey()];
-    journalText.value = entry ? (entry.note || '') : '';
+  function renderDayEntries(){
+    journalText.value = '';
     saveStatus.textContent = '';
+    dayEntriesList.innerHTML = '';
+    const entries = store.entries
+      .filter(e => e.profileId === state.profileId && e.date === state.dateStr)
+      .sort((a,b) => a.createdAt - b.createdAt);
+    dayEntriesEmpty.hidden = entries.length > 0;
+    for (const e of entries){
+      const item = document.createElement('div');
+      item.className = 'entry-item';
+      const meta = document.createElement('div');
+      meta.className = 'entry-meta';
+      let metaText = fmtClockTime(e.createdAt);
+      if (e.snapshot && e.snapshot.janma){
+        metaText += ` · ${e.snapshot.janma.taraName} (Janma)`;
+        if (e.snapshot.lagna) metaText += ` · ${e.snapshot.lagna.taraName} (Lagna)`;
+      }
+      meta.textContent = metaText;
+      const note = document.createElement('div');
+      note.className = 'entry-note';
+      note.textContent = e.note;
+      item.appendChild(meta);
+      item.appendChild(note);
+      dayEntriesList.appendChild(item);
+    }
   }
 
   saveBtn.addEventListener('click', async () => {
     if (!state.profileId) return;
-    store.journal[journalKey()] = {
+    const note = journalText.value.trim();
+    if (!note) return;
+    const profile = currentProfile();
+    let snapshot = null;
+    if (profile){
+      try{ snapshot = computeSnapshot(state.dateStr, state.timeStr, profile); }catch(e){ snapshot = null; }
+    }
+    store.entries.push({
+      id: uid(),
       profileId: state.profileId,
       date: state.dateStr,
-      note: journalText.value,
-      updatedAt: Date.now(),
-    };
+      createdAt: Date.now(),
+      note,
+      snapshot,
+    });
     const ok = await saveStore();
     saveStatus.textContent = ok ? 'Saved.' : 'Could not save — storage may be full or blocked.';
-    if (ok) setTimeout(() => { if (saveStatus.textContent === 'Saved.') saveStatus.textContent = ''; }, 2500);
+    if (ok){
+      journalText.value = '';
+      setTimeout(() => { if (saveStatus.textContent === 'Saved.') saveStatus.textContent = ''; }, 2500);
+    }
+    renderDayEntries();
     renderHistoryList();
   });
 
   function renderHistoryList(){
     historyList.innerHTML = '';
-    const entries = Object.values(store.journal)
-      .filter(e => e.profileId === state.profileId && (e.note || '').trim().length > 0)
-      .sort((a,b) => b.date.localeCompare(a.date))
-      .slice(0, 200);
-    historyEmpty.hidden = entries.length > 0;
-    for (const e of entries){
+    const byDate = new Map();
+    for (const e of store.entries){
+      if (e.profileId !== state.profileId) continue;
+      if (!(e.note || '').trim()) continue;
+      if (!byDate.has(e.date)) byDate.set(e.date, []);
+      byDate.get(e.date).push(e);
+    }
+    const dates = [...byDate.keys()].sort((a,b) => b.localeCompare(a)).slice(0, 200);
+    historyEmpty.hidden = dates.length > 0;
+    for (const d of dates){
+      const dayEntries = byDate.get(d).sort((a,b) => a.createdAt - b.createdAt);
+      const last = dayEntries[dayEntries.length - 1];
       const item = document.createElement('div');
       item.className = 'history-item';
       const dateEl = document.createElement('div');
       dateEl.className = 'history-date';
-      dateEl.textContent = fmtDateDisplay(e.date);
+      dateEl.textContent = fmtDateDisplay(d);
       const noteEl = document.createElement('div');
       noteEl.className = 'history-note';
-      noteEl.textContent = e.note;
+      noteEl.textContent = dayEntries.length > 1 ? `${dayEntries.length} entries — latest: ${last.note}` : last.note;
       item.appendChild(dateEl);
       item.appendChild(noteEl);
-      item.addEventListener('click', () => setDate(e.date));
+      item.addEventListener('click', () => setDate(d));
       historyList.appendChild(item);
     }
   }
 
   function onProfileOrDateChange(){
     renderReading();
-    loadJournalEntry();
+    renderDayEntries();
     renderHistoryList();
   }
 
@@ -996,7 +1092,8 @@
       const incoming = normalizeStore(decrypted);
       const existingProfileIds = new Set(store.profiles.map(p => p.id));
       for (const p of incoming.profiles){ if (!existingProfileIds.has(p.id)) store.profiles.push(p); }
-      Object.assign(store.journal, incoming.journal);
+      const existingEntryIds = new Set(store.entries.map(e => e.id));
+      for (const e of incoming.entries){ if (!existingEntryIds.has(e.id)) store.entries.push(e); }
       const existingResIds = new Set(store.resources.map(r => r.id));
       for (const r of incoming.resources){ if (!existingResIds.has(r.id)) store.resources.push(r); }
       await saveStore();
