@@ -275,10 +275,26 @@
 
   // ---------- local storage store ----------
   const STORE_KEY = 'navatara.store.v1';
+  function defaultResources(){
+    return [
+      {
+        id: uid(),
+        title: 'Book: Bepin Behari — Myths and Symbols of Vedic Astrology',
+        url: '',
+        createdAt: Date.now() - 2000,
+      },
+      {
+        id: uid(),
+        title: 'Videos: YouTube playlist',
+        url: 'https://youtube.com/playlist?list=PLoHfx_U4o06TYmv2NrsvpSSa9wLleleMr&si=Bcs9XN4m_SdrcTrf',
+        createdAt: Date.now() - 1000,
+      },
+    ];
+  }
   function loadStore(){
     try{
       const raw = localStorage.getItem(STORE_KEY);
-      if (!raw) return { profiles: [], journal: {}, resources: [] };
+      if (!raw) return { profiles: [], journal: {}, resources: defaultResources() };
       const parsed = JSON.parse(raw);
       return {
         profiles: Array.isArray(parsed.profiles) ? parsed.profiles : [],
