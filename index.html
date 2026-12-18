@@ -57,8 +57,10 @@
   .reading-top{display:flex; justify-content:space-between; align-items:flex-start; gap:14px; flex-wrap:wrap}
   .reading-star{font-family:'Spectral',serif; font-size:1.3rem}
   .reading-meta{color:var(--muted); font-size:.86rem; margin-top:2px; font-variant-numeric:tabular-nums}
+  .reading-section{margin-top:14px; padding-top:14px; border-top:1px solid var(--border)}
+  .reading-section-label{font-size:.72rem; color:var(--muted); font-weight:700; text-transform:uppercase; letter-spacing:.03em; margin-bottom:8px}
   .reading-blurb{margin-top:12px; font-size:.95rem}
-  .reading-blurb .pos{color:var(--muted); font-size:.82rem; margin-top:10px; font-variant-numeric:tabular-nums}
+  .pos{color:var(--muted); font-size:.82rem; margin-top:10px; font-variant-numeric:tabular-nums}
   .datebar{display:flex; align-items:center; gap:6px; flex-wrap:wrap}
   .datebar input[type=date]{flex:1 1 140px; min-width:0}
   .datebar input[type=time]{flex:1 1 100px; min-width:0}
@@ -90,7 +92,10 @@
   <div class="card" id="profileCard">
     <div class="row between">
       <div><label for="profileSelect">Profile</label></div>
-      <button class="ghost" id="newProfileBtn" type="button">+ New profile</button>
+      <div class="row" style="gap:8px">
+        <button class="ghost" id="editProfileBtn" type="button" hidden>Edit</button>
+        <button class="ghost" id="newProfileBtn" type="button">+ New profile</button>
+      </div>
     </div>
     <div class="row" style="margin-top:6px">
       <select id="profileSelect" style="flex:1"></select>
@@ -104,8 +109,29 @@
       </div>
       <div class="note">Janma Nakshatra — the nakshatra your natal Moon occupies. All Tara readings for this profile are counted from this star. Cast your own horoscope first to find it precisely — it's also worth noting which pada (quarter) your Moon falls in, and understanding how that pada interacts through its planetary ruler (Bepin Behari's <em>Myths and Symbols of Vedic Astrology</em> covers this well).</div>
       <div class="row">
+        <select id="newProfileLagnaNak" style="flex:1"></select>
+      </div>
+      <div class="note">Ascendant (Lagna) Nakshatra — optional. If set, you'll also get a second Tara reading for each day, judged from your rising sign's star instead of the Moon's. Leave it on "— none —" to skip.</div>
+      <div class="row">
         <button type="submit" class="primary">Save profile</button>
         <button type="button" class="ghost" id="cancelProfileBtn">Cancel</button>
+      </div>
+    </form>
+    <form id="editProfileForm" class="addform" hidden>
+      <div class="row">
+        <input type="text" id="editProfileName" placeholder="Name" style="flex:1" maxlength="60" required>
+      </div>
+      <div class="row">
+        <select id="editProfileNak" style="flex:1" required></select>
+      </div>
+      <div class="note">Janma Nakshatra (Moon).</div>
+      <div class="row">
+        <select id="editProfileLagnaNak" style="flex:1"></select>
+      </div>
+      <div class="note">Ascendant (Lagna) Nakshatra — optional second reading. Leave on "— none —" to skip.</div>
+      <div class="row">
+        <button type="submit" class="primary">Save changes</button>
+        <button type="button" class="ghost" id="cancelEditProfileBtn">Cancel</button>
       </div>
     </form>
     <div id="profileEmpty" class="empty" hidden>No profiles yet — add one above to begin. Each profile just needs a name and its Janma Nakshatra (the natal Moon's own star).</div>
@@ -127,10 +153,19 @@
           <div class="reading-star" id="readingStar">—</div>
           <div class="reading-meta" id="readingMeta">—</div>
         </div>
-        <span class="pill" id="readingPill">—</span>
       </div>
-      <div class="reading-blurb" id="readingBlurb">—</div>
-      <div class="pos" id="readingPos"></div>
+      <div class="reading-section" id="janmaReadingSection">
+        <div class="reading-section-label">From Janma Nakshatra (Moon)</div>
+        <span class="pill" id="readingPill">—</span>
+        <div class="reading-blurb" id="readingBlurb">—</div>
+        <div class="pos" id="readingPos"></div>
+      </div>
+      <div class="reading-section" id="lagnaReadingSection" hidden>
+        <div class="reading-section-label">From Ascendant Nakshatra (Lagna)</div>
+        <span class="pill" id="lagnaReadingPill">—</span>
+        <div class="reading-blurb" id="lagnaReadingBlurb">—</div>
+        <div class="pos" id="lagnaReadingPos"></div>
+      </div>
     </div>
   </div>
 
@@ -341,11 +376,18 @@
 
   // ---------- DOM refs ----------
   const profileSelect = document.getElementById('profileSelect');
+  const editProfileBtn = document.getElementById('editProfileBtn');
   const newProfileBtn = document.getElementById('newProfileBtn');
   const addProfileForm = document.getElementById('addProfileForm');
   const newProfileName = document.getElementById('newProfileName');
   const newProfileNak = document.getElementById('newProfileNak');
+  const newProfileLagnaNak = document.getElementById('newProfileLagnaNak');
   const cancelProfileBtn = document.getElementById('cancelProfileBtn');
+  const editProfileForm = document.getElementById('editProfileForm');
+  const editProfileName = document.getElementById('editProfileName');
+  const editProfileNak = document.getElementById('editProfileNak');
+  const editProfileLagnaNak = document.getElementById('editProfileLagnaNak');
+  const cancelEditProfileBtn = document.getElementById('cancelEditProfileBtn');
   const profileEmpty = document.getElementById('profileEmpty');
   const mainCard = document.getElementById('mainCard');
   const journalCard = document.getElementById('journalCard');
@@ -360,6 +402,10 @@
   const readingPill = document.getElementById('readingPill');
   const readingBlurb = document.getElementById('readingBlurb');
   const readingPos = document.getElementById('readingPos');
+  const lagnaReadingSection = document.getElementById('lagnaReadingSection');
+  const lagnaReadingPill = document.getElementById('lagnaReadingPill');
+  const lagnaReadingBlurb = document.getElementById('lagnaReadingBlurb');
+  const lagnaReadingPos = document.getElementById('lagnaReadingPos');
   const journalText = document.getElementById('journalText');
   const saveBtn = document.getElementById('saveBtn');
   const saveStatus = document.getElementById('saveStatus');
@@ -377,11 +423,16 @@
   const importFile = document.getElementById('importFile');
   const backupStatus = document.getElementById('backupStatus');
 
-  newProfileNak.innerHTML = NAK_NAMES.map((n,i)=>`<option value="${i}">${n} (${lordOf(i)})</option>`).join('');
+  const NAK_OPTIONS = NAK_NAMES.map((n,i)=>`<option value="${i}">${n} (${lordOf(i)})</option>`).join('');
+  const NAK_OPTIONS_WITH_BLANK = `<option value="">— none —</option>${NAK_OPTIONS}`;
+  newProfileNak.innerHTML = NAK_OPTIONS;
+  newProfileLagnaNak.innerHTML = NAK_OPTIONS_WITH_BLANK;
+  editProfileNak.innerHTML = NAK_OPTIONS;
+  editProfileLagnaNak.innerHTML = NAK_OPTIONS_WITH_BLANK;
   dateInput.value = state.dateStr;
   timeInput.value = state.timeStr;
 
-  newProfileBtn.addEventListener('click', () => { addProfileForm.hidden = false; newProfileName.focus(); });
+  newProfileBtn.addEventListener('click', () => { editProfileForm.hidden = true; addProfileForm.hidden = false; newProfileName.focus(); });
   cancelProfileBtn.addEventListener('click', () => { addProfileForm.hidden = true; addProfileForm.reset(); });
 
   addProfileForm.addEventListener('submit', (e) => {
@@ -389,13 +440,42 @@
     const name = newProfileName.value.trim();
     if (!name) return;
     const nakIdx = Number(newProfileNak.value);
-    const p = { id: uid(), name, nakshatraIndex: nakIdx, createdAt: Date.now() };
+    const lagnaVal = newProfileLagnaNak.value;
+    const ascIdx = lagnaVal === '' ? null : Number(lagnaVal);
+    const p = { id: uid(), name, nakshatraIndex: nakIdx, ascendantNakshatraIndex: ascIdx, createdAt: Date.now() };
     store.profiles.push(p);
     saveStore(store);
     addProfileForm.hidden = true;
     addProfileForm.reset();
     state.profileId = p.id;
     lsSet('navatara.profileId', p.id);
+    renderProfileOptions();
+    onProfileOrDateChange();
+  });
+
+  editProfileBtn.addEventListener('click', () => {
+    const p = currentProfile();
+    if (!p) return;
+    addProfileForm.hidden = true;
+    editProfileName.value = p.name;
+    editProfileNak.value = String(p.nakshatraIndex);
+    editProfileLagnaNak.value = (p.ascendantNakshatraIndex === null || p.ascendantNakshatraIndex === undefined) ? '' : String(p.ascendantNakshatraIndex);
+    editProfileForm.hidden = false;
+  });
+  cancelEditProfileBtn.addEventListener('click', () => { editProfileForm.hidden = true; });
+
+  editProfileForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const p = currentProfile();
+    if (!p) return;
+    const name = editProfileName.value.trim();
+    if (!name) return;
+    p.name = name;
+    p.nakshatraIndex = Number(editProfileNak.value);
+    const lagnaVal = editProfileLagnaNak.value;
+    p.ascendantNakshatraIndex = lagnaVal === '' ? null : Number(lagnaVal);
+    saveStore(store);
+    editProfileForm.hidden = true;
     renderProfileOptions();
     onProfileOrDateChange();
   });
@@ -437,10 +517,12 @@
     profileSelect.innerHTML = '';
     if (store.profiles.length === 0){
       profileEmpty.hidden = false;
+      editProfileBtn.hidden = true;
       mainCard.hidden = true; journalCard.hidden = true; historyCard.hidden = true;
       return;
     }
     profileEmpty.hidden = true;
+    editProfileBtn.hidden = false;
     for (const p of store.profiles){
       const opt = document.createElement('option');
       opt.value = p.id;
@@ -466,6 +548,18 @@
     readingPill.className = 'pill ' + r.tara.cat.tag;
     readingBlurb.textContent = r.tara.cat.blurb;
     readingPos.textContent = `Star ${r.tara.position} of 9 from ${profile.name}'s Janma Nakshatra (${NAK_NAMES[profile.nakshatraIndex]}).`;
+
+    const ascIdx = profile.ascendantNakshatraIndex;
+    if (ascIdx !== null && ascIdx !== undefined){
+      const lagnaTara = taraFor(ascIdx, r.nakIdx);
+      lagnaReadingSection.hidden = false;
+      lagnaReadingPill.textContent = lagnaTara.cat.name;
+      lagnaReadingPill.className = 'pill ' + lagnaTara.cat.tag;
+      lagnaReadingBlurb.textContent = lagnaTara.cat.blurb;
+      lagnaReadingPos.textContent = `Star ${lagnaTara.position} of 9 from ${profile.name}'s Ascendant Nakshatra (${NAK_NAMES[ascIdx]}).`;
+    } else {
+      lagnaReadingSection.hidden = true;
+    }
   }
 
   function journalKey(){ return `${state.profileId}_${state.dateStr}`; }
