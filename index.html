@@ -179,6 +179,11 @@
       </div>
       <div class="note">Ascendant (Lagna) Nakshatra — optional. If set, you'll also get a second Tara reading for each day, judged from your rising sign's star instead of the Moon's. Leave it on "— none —" to skip.</div>
       <div class="row">
+        <select id="newProfileMahadasha" style="flex:1"></select>
+        <select id="newProfileAntardasha" style="flex:1"></select>
+      </div>
+      <div class="note">Current Mahadasha / Antardasha lord — optional. This app doesn't calculate your dasha itself; enter these only if you already know them from your own chart. If set, each reading will note how today's star relates to your current period. Leave on "— none —" to skip.</div>
+      <div class="row">
         <button type="submit" class="primary">Save profile</button>
         <button type="button" class="ghost" id="cancelProfileBtn">Cancel</button>
       </div>
@@ -195,6 +200,11 @@
         <select id="editProfileLagnaNak" style="flex:1"></select>
       </div>
       <div class="note">Ascendant (Lagna) Nakshatra — optional second reading. Leave on "— none —" to skip.</div>
+      <div class="row">
+        <select id="editProfileMahadasha" style="flex:1"></select>
+        <select id="editProfileAntardasha" style="flex:1"></select>
+      </div>
+      <div class="note">Current Mahadasha / Antardasha lord — optional. Leave on "— none —" to skip.</div>
       <div class="row">
         <button type="submit" class="primary">Save changes</button>
         <button type="button" class="ghost" id="cancelEditProfileBtn">Cancel</button>
@@ -231,6 +241,11 @@
         <span class="pill" id="lagnaReadingPill">—</span>
         <div class="reading-blurb" id="lagnaReadingBlurb">—</div>
         <div class="pos" id="lagnaReadingPos"></div>
+      </div>
+      <div class="reading-section" id="dashaReadingSection" hidden>
+        <div class="reading-section-label">Dasha context</div>
+        <div class="reading-blurb" id="mahadashaLine" hidden></div>
+        <div class="reading-blurb" id="antardashaLine" hidden></div>
       </div>
     </div>
   </div>
@@ -320,6 +335,39 @@
   function taraFor(birthIdx, targetIdx){
     const pos = ((targetIdx - birthIdx) % 27 + 27) % 27;
     return { position: pos+1, cat: TARA[pos % 9] };
+  }
+
+  // ---------- Dasha context (classical Naisargika Maitri, natural relationships) ----------
+  const DASHA_LORDS = ["Sun","Moon","Mars","Mercury","Jupiter","Venus","Saturn","Rahu","Ketu"];
+  const PLANET_RELATIONS = {
+    Sun:     { friends:["Moon","Mars","Jupiter"],  enemies:["Venus","Saturn"] },
+    Moon:    { friends:["Sun","Mercury"],           enemies:[] },
+    Mars:    { friends:["Sun","Moon","Jupiter"],    enemies:["Mercury"] },
+    Mercury: { friends:["Sun","Venus"],             enemies:["Moon"] },
+    Jupiter: { friends:["Sun","Moon","Mars"],       enemies:["Mercury","Venus"] },
+    Venus:   { friends:["Mercury","Saturn"],        enemies:["Sun","Moon"] },
+    Saturn:  { friends:["Mercury","Venus"],         enemies:["Sun","Moon","Mars"] },
+  };
+  // Rahu/Ketu aren't part of the classical 7-graha friendship table; as a common,
+  // simplified convention, Rahu is treated like Saturn and Ketu like Mars for this purpose.
+  function baseGraha(name){ return name === 'Rahu' ? 'Saturn' : (name === 'Ketu' ? 'Mars' : name); }
+  function dashaRelation(dashaLord, nakLord){
+    if (dashaLord === nakLord) return 'same';
+    const row = PLANET_RELATIONS[baseGraha(dashaLord)];
+    const b = baseGraha(nakLord);
+    if (!row) return 'neutral';
+    if (row.friends.includes(b)) return 'friend';
+    if (row.enemies.includes(b)) return 'enemy';
+    return 'neutral';
+  }
+  function dashaRelationLine(label, dashaLord, nakLord){
+    if (!dashaLord) return null;
+    const rel = dashaRelation(dashaLord, nakLord);
+    if (rel === 'same'){
+      return `Today's star shares its ruling planet with your ${label} lord, ${dashaLord} — this day's theme likely lands with extra intensity.`;
+    }
+    const verb = rel === 'friend' ? 'reads as a friend of' : (rel === 'enemy' ? 'reads as an adversary of' : 'reads as neutral to');
+    return `Today's star (ruled by ${nakLord}) ${verb} your ${label} lord, ${dashaLord}.`;
   }
 
   // ---------- Moon position (truncated lunar theory + Lahiri ayanamsa) ----------
@@ -726,11 +774,15 @@
   const newProfileName = document.getElementById('newProfileName');
   const newProfileNak = document.getElementById('newProfileNak');
   const newProfileLagnaNak = document.getElementById('newProfileLagnaNak');
+  const newProfileMahadasha = document.getElementById('newProfileMahadasha');
+  const newProfileAntardasha = document.getElementById('newProfileAntardasha');
   const cancelProfileBtn = document.getElementById('cancelProfileBtn');
   const editProfileForm = document.getElementById('editProfileForm');
   const editProfileName = document.getElementById('editProfileName');
   const editProfileNak = document.getElementById('editProfileNak');
   const editProfileLagnaNak = document.getElementById('editProfileLagnaNak');
+  const editProfileMahadasha = document.getElementById('editProfileMahadasha');
+  const editProfileAntardasha = document.getElementById('editProfileAntardasha');
   const cancelEditProfileBtn = document.getElementById('cancelEditProfileBtn');
   const profileEmpty = document.getElementById('profileEmpty');
   const mainCard = document.getElementById('mainCard');
@@ -750,6 +802,9 @@
   const lagnaReadingPill = document.getElementById('lagnaReadingPill');
   const lagnaReadingBlurb = document.getElementById('lagnaReadingBlurb');
   const lagnaReadingPos = document.getElementById('lagnaReadingPos');
+  const dashaReadingSection = document.getElementById('dashaReadingSection');
+  const mahadashaLine = document.getElementById('mahadashaLine');
+  const antardashaLine = document.getElementById('antardashaLine');
   const journalText = document.getElementById('journalText');
   const saveBtn = document.getElementById('saveBtn');
   const saveStatus = document.getElementById('saveStatus');
@@ -779,6 +834,11 @@
   newProfileLagnaNak.innerHTML = NAK_OPTIONS_WITH_BLANK;
   editProfileNak.innerHTML = NAK_OPTIONS;
   editProfileLagnaNak.innerHTML = NAK_OPTIONS_WITH_BLANK;
+  const DASHA_OPTIONS_WITH_BLANK = `<option value="">— none —</option>` + DASHA_LORDS.map(l=>`<option value="${l}">${l}</option>`).join('');
+  newProfileMahadasha.innerHTML = DASHA_OPTIONS_WITH_BLANK;
+  newProfileAntardasha.innerHTML = DASHA_OPTIONS_WITH_BLANK;
+  editProfileMahadasha.innerHTML = DASHA_OPTIONS_WITH_BLANK;
+  editProfileAntardasha.innerHTML = DASHA_OPTIONS_WITH_BLANK;
   dateInput.value = state.dateStr;
   timeInput.value = state.timeStr;
 
@@ -792,7 +852,9 @@
     const nakIdx = Number(newProfileNak.value);
     const lagnaVal = newProfileLagnaNak.value;
     const ascIdx = lagnaVal === '' ? null : Number(lagnaVal);
-    const p = { id: uid(), name, nakshatraIndex: nakIdx, ascendantNakshatraIndex: ascIdx, createdAt: Date.now() };
+    const mahadashaLord = newProfileMahadasha.value || null;
+    const antardashaLord = newProfileAntardasha.value || null;
+    const p = { id: uid(), name, nakshatraIndex: nakIdx, ascendantNakshatraIndex: ascIdx, mahadashaLord, antardashaLord, createdAt: Date.now() };
     store.profiles.push(p);
     await saveStore();
     addProfileForm.hidden = true;
@@ -810,6 +872,8 @@
     editProfileName.value = p.name;
     editProfileNak.value = String(p.nakshatraIndex);
     editProfileLagnaNak.value = (p.ascendantNakshatraIndex === null || p.ascendantNakshatraIndex === undefined) ? '' : String(p.ascendantNakshatraIndex);
+    editProfileMahadasha.value = p.mahadashaLord || '';
+    editProfileAntardasha.value = p.antardashaLord || '';
     editProfileForm.hidden = false;
   });
   cancelEditProfileBtn.addEventListener('click', () => { editProfileForm.hidden = true; });
@@ -824,6 +888,8 @@
     p.nakshatraIndex = Number(editProfileNak.value);
     const lagnaVal = editProfileLagnaNak.value;
     p.ascendantNakshatraIndex = lagnaVal === '' ? null : Number(lagnaVal);
+    p.mahadashaLord = editProfileMahadasha.value || null;
+    p.antardashaLord = editProfileAntardasha.value || null;
     await saveStore();
     editProfileForm.hidden = true;
     renderProfileOptions();
@@ -910,6 +976,14 @@
     } else {
       lagnaReadingSection.hidden = true;
     }
+
+    const mahaLine = dashaRelationLine('Mahadasha', profile.mahadashaLord, r.lord);
+    const antarLine = dashaRelationLine('Antardasha', profile.antardashaLord, r.lord);
+    mahadashaLine.textContent = mahaLine || '';
+    mahadashaLine.hidden = !mahaLine;
+    antardashaLine.textContent = antarLine || '';
+    antardashaLine.hidden = !antarLine;
+    dashaReadingSection.hidden = !mahaLine && !antarLine;
   }
 
   function renderDayEntries(){
