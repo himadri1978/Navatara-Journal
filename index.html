@@ -183,6 +183,22 @@
         <select id="newProfileAntardasha" style="flex:1"></select>
       </div>
       <div class="note">Current Mahadasha / Antardasha lord — optional. This app doesn't calculate your dasha itself; enter these only if you already know them from your own chart. If set, each reading will note how today's star relates to your current period. Leave on "— none —" to skip.</div>
+      <div class="note" style="margin-top:10px"><strong>Natal chart</strong> — optional, and only used if you've set a Mahadasha/Antardasha above. Enter each planet's sign at your own birth, from your horoscope, for a fuller friend/enemy reading (it adds "great friend" and "serious adversary" as possibilities, not just friend/neutral/enemy). Leave any or all on "— sign? —" to skip — the simpler reading still works without this.</div>
+      <div class="row" style="gap:6px 10px" id="newProfileNatalRow1">
+        <div style="display:flex;align-items:center;gap:6px;flex:1 1 110px"><label style="width:54px">Sun</label><select id="newProfileNatalSun" style="flex:1"></select></div>
+        <div style="display:flex;align-items:center;gap:6px;flex:1 1 110px"><label style="width:54px">Moon</label><select id="newProfileNatalMoon" style="flex:1"></select></div>
+        <div style="display:flex;align-items:center;gap:6px;flex:1 1 110px"><label style="width:54px">Mars</label><select id="newProfileNatalMars" style="flex:1"></select></div>
+      </div>
+      <div class="row" style="gap:6px 10px" id="newProfileNatalRow2">
+        <div style="display:flex;align-items:center;gap:6px;flex:1 1 110px"><label style="width:54px">Mercury</label><select id="newProfileNatalMercury" style="flex:1"></select></div>
+        <div style="display:flex;align-items:center;gap:6px;flex:1 1 110px"><label style="width:54px">Jupiter</label><select id="newProfileNatalJupiter" style="flex:1"></select></div>
+        <div style="display:flex;align-items:center;gap:6px;flex:1 1 110px"><label style="width:54px">Venus</label><select id="newProfileNatalVenus" style="flex:1"></select></div>
+      </div>
+      <div class="row" style="gap:6px 10px" id="newProfileNatalRow3">
+        <div style="display:flex;align-items:center;gap:6px;flex:1 1 110px"><label style="width:54px">Saturn</label><select id="newProfileNatalSaturn" style="flex:1"></select></div>
+        <div style="display:flex;align-items:center;gap:6px;flex:1 1 110px"><label style="width:54px">Rahu</label><select id="newProfileNatalRahu" style="flex:1"></select></div>
+        <div style="display:flex;align-items:center;gap:6px;flex:1 1 110px"><label style="width:54px">Ketu</label><select id="newProfileNatalKetu" style="flex:1"></select></div>
+      </div>
       <div class="row">
         <button type="submit" class="primary">Save profile</button>
         <button type="button" class="ghost" id="cancelProfileBtn">Cancel</button>
@@ -205,6 +221,22 @@
         <select id="editProfileAntardasha" style="flex:1"></select>
       </div>
       <div class="note">Current Mahadasha / Antardasha lord — optional. Leave on "— none —" to skip.</div>
+      <div class="note" style="margin-top:10px"><strong>Natal chart</strong> — optional, fuller dasha reading. Leave on "— sign? —" to skip.</div>
+      <div class="row" style="gap:6px 10px">
+        <div style="display:flex;align-items:center;gap:6px;flex:1 1 110px"><label style="width:54px">Sun</label><select id="editProfileNatalSun" style="flex:1"></select></div>
+        <div style="display:flex;align-items:center;gap:6px;flex:1 1 110px"><label style="width:54px">Moon</label><select id="editProfileNatalMoon" style="flex:1"></select></div>
+        <div style="display:flex;align-items:center;gap:6px;flex:1 1 110px"><label style="width:54px">Mars</label><select id="editProfileNatalMars" style="flex:1"></select></div>
+      </div>
+      <div class="row" style="gap:6px 10px">
+        <div style="display:flex;align-items:center;gap:6px;flex:1 1 110px"><label style="width:54px">Mercury</label><select id="editProfileNatalMercury" style="flex:1"></select></div>
+        <div style="display:flex;align-items:center;gap:6px;flex:1 1 110px"><label style="width:54px">Jupiter</label><select id="editProfileNatalJupiter" style="flex:1"></select></div>
+        <div style="display:flex;align-items:center;gap:6px;flex:1 1 110px"><label style="width:54px">Venus</label><select id="editProfileNatalVenus" style="flex:1"></select></div>
+      </div>
+      <div class="row" style="gap:6px 10px">
+        <div style="display:flex;align-items:center;gap:6px;flex:1 1 110px"><label style="width:54px">Saturn</label><select id="editProfileNatalSaturn" style="flex:1"></select></div>
+        <div style="display:flex;align-items:center;gap:6px;flex:1 1 110px"><label style="width:54px">Rahu</label><select id="editProfileNatalRahu" style="flex:1"></select></div>
+        <div style="display:flex;align-items:center;gap:6px;flex:1 1 110px"><label style="width:54px">Ketu</label><select id="editProfileNatalKetu" style="flex:1"></select></div>
+      </div>
       <div class="row">
         <button type="submit" class="primary">Save changes</button>
         <button type="button" class="ghost" id="cancelEditProfileBtn">Cancel</button>
@@ -351,8 +383,7 @@
   // Rahu/Ketu aren't part of the classical 7-graha friendship table; as a common,
   // simplified convention, Rahu is treated like Saturn and Ketu like Mars for this purpose.
   function baseGraha(name){ return name === 'Rahu' ? 'Saturn' : (name === 'Ketu' ? 'Mars' : name); }
-  function dashaRelation(dashaLord, nakLord){
-    if (dashaLord === nakLord) return 'same';
+  function naisargikaRelation(dashaLord, nakLord){
     const row = PLANET_RELATIONS[baseGraha(dashaLord)];
     const b = baseGraha(nakLord);
     if (!row) return 'neutral';
@@ -360,14 +391,46 @@
     if (row.enemies.includes(b)) return 'enemy';
     return 'neutral';
   }
-  function dashaRelationLine(label, dashaLord, nakLord){
+  // Tatkalika (temporal) relationship: purely geometric, based on house-distance between
+  // two planets' natal signs. Houses 2,3,4,10,11,12 from a planet are temporal friends;
+  // 1,5,6,7,8,9 are temporal enemies. Always mutual (A's distance-grade to B matches B's to A).
+  const SIGN_NAMES = ["Aries","Taurus","Gemini","Cancer","Leo","Virgo","Libra","Scorpio","Sagittarius","Capricorn","Aquarius","Pisces"];
+  const TATKALIKA_FRIEND_HOUSES = [2,3,4,10,11,12];
+  function tatkalikaRelation(signA, signB){
+    const dist = ((signB - signA) % 12 + 12) % 12 + 1; // 1..12, counting signA as house 1
+    return TATKALIKA_FRIEND_HOUSES.includes(dist) ? 'friend' : 'enemy';
+  }
+  // Panchadha (five-fold) relationship: classical combination of Naisargika + Tatkalika.
+  function panchadhaRelation(naisargika, tatkalika){
+    if (naisargika === 'friend') return tatkalika === 'friend' ? 'great-friend' : 'neutral';
+    if (naisargika === 'enemy') return tatkalika === 'friend' ? 'neutral' : 'great-enemy';
+    return tatkalika === 'friend' ? 'friend' : 'enemy';
+  }
+  function dashaRelation(dashaLord, nakLord, natalSigns){
+    if (dashaLord === nakLord) return 'same';
+    const naisargika = naisargikaRelation(dashaLord, nakLord);
+    if (natalSigns){
+      const sA = natalSigns[dashaLord], sB = natalSigns[nakLord];
+      if (sA !== null && sA !== undefined && sB !== null && sB !== undefined){
+        return panchadhaRelation(naisargika, tatkalikaRelation(sA, sB));
+      }
+    }
+    return naisargika;
+  }
+  function dashaRelationLine(label, dashaLord, nakLord, natalSigns){
     if (!dashaLord) return null;
-    const rel = dashaRelation(dashaLord, nakLord);
+    const rel = dashaRelation(dashaLord, nakLord, natalSigns);
     if (rel === 'same'){
       return `Today's star shares its ruling planet with your ${label} lord, ${dashaLord} — this day's theme likely lands with extra intensity.`;
     }
-    const verb = rel === 'friend' ? 'reads as a friend of' : (rel === 'enemy' ? 'reads as an adversary of' : 'reads as neutral to');
-    return `Today's star (ruled by ${nakLord}) ${verb} your ${label} lord, ${dashaLord}.`;
+    const VERBS = {
+      'great-friend': 'reads as a great friend of',
+      'friend':       'reads as a friend of',
+      'neutral':      'reads as neutral to',
+      'enemy':        'reads as an adversary of',
+      'great-enemy':  'reads as a serious adversary of',
+    };
+    return `Today's star (ruled by ${nakLord}) ${VERBS[rel]} your ${label} lord, ${dashaLord}.`;
   }
 
   // ---------- Moon position (truncated lunar theory + Lahiri ayanamsa) ----------
@@ -839,6 +902,11 @@
   newProfileAntardasha.innerHTML = DASHA_OPTIONS_WITH_BLANK;
   editProfileMahadasha.innerHTML = DASHA_OPTIONS_WITH_BLANK;
   editProfileAntardasha.innerHTML = DASHA_OPTIONS_WITH_BLANK;
+  const SIGN_OPTIONS_WITH_BLANK = `<option value="">— sign? —</option>` + SIGN_NAMES.map((n,i)=>`<option value="${i}">${n}</option>`).join('');
+  for (const g of DASHA_LORDS){
+    document.getElementById('newProfileNatal'+g).innerHTML = SIGN_OPTIONS_WITH_BLANK;
+    document.getElementById('editProfileNatal'+g).innerHTML = SIGN_OPTIONS_WITH_BLANK;
+  }
   dateInput.value = state.dateStr;
   timeInput.value = state.timeStr;
 
@@ -854,7 +922,12 @@
     const ascIdx = lagnaVal === '' ? null : Number(lagnaVal);
     const mahadashaLord = newProfileMahadasha.value || null;
     const antardashaLord = newProfileAntardasha.value || null;
-    const p = { id: uid(), name, nakshatraIndex: nakIdx, ascendantNakshatraIndex: ascIdx, mahadashaLord, antardashaLord, createdAt: Date.now() };
+    const natalSigns = {};
+    for (const g of DASHA_LORDS){
+      const v = document.getElementById('newProfileNatal'+g).value;
+      natalSigns[g] = v === '' ? null : Number(v);
+    }
+    const p = { id: uid(), name, nakshatraIndex: nakIdx, ascendantNakshatraIndex: ascIdx, mahadashaLord, antardashaLord, natalSigns, createdAt: Date.now() };
     store.profiles.push(p);
     await saveStore();
     addProfileForm.hidden = true;
@@ -874,6 +947,10 @@
     editProfileLagnaNak.value = (p.ascendantNakshatraIndex === null || p.ascendantNakshatraIndex === undefined) ? '' : String(p.ascendantNakshatraIndex);
     editProfileMahadasha.value = p.mahadashaLord || '';
     editProfileAntardasha.value = p.antardashaLord || '';
+    for (const g of DASHA_LORDS){
+      const v = (p.natalSigns && p.natalSigns[g] !== null && p.natalSigns[g] !== undefined) ? String(p.natalSigns[g]) : '';
+      document.getElementById('editProfileNatal'+g).value = v;
+    }
     editProfileForm.hidden = false;
   });
   cancelEditProfileBtn.addEventListener('click', () => { editProfileForm.hidden = true; });
@@ -890,6 +967,12 @@
     p.ascendantNakshatraIndex = lagnaVal === '' ? null : Number(lagnaVal);
     p.mahadashaLord = editProfileMahadasha.value || null;
     p.antardashaLord = editProfileAntardasha.value || null;
+    const natalSigns = {};
+    for (const g of DASHA_LORDS){
+      const v = document.getElementById('editProfileNatal'+g).value;
+      natalSigns[g] = v === '' ? null : Number(v);
+    }
+    p.natalSigns = natalSigns;
     await saveStore();
     editProfileForm.hidden = true;
     renderProfileOptions();
@@ -977,8 +1060,8 @@
       lagnaReadingSection.hidden = true;
     }
 
-    const mahaLine = dashaRelationLine('Mahadasha', profile.mahadashaLord, r.lord);
-    const antarLine = dashaRelationLine('Antardasha', profile.antardashaLord, r.lord);
+    const mahaLine = dashaRelationLine('Mahadasha', profile.mahadashaLord, r.lord, profile.natalSigns);
+    const antarLine = dashaRelationLine('Antardasha', profile.antardashaLord, r.lord, profile.natalSigns);
     mahadashaLine.textContent = mahaLine || '';
     mahadashaLine.hidden = !mahaLine;
     antardashaLine.textContent = antarLine || '';
