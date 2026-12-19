@@ -314,6 +314,7 @@
     {name:"Parama Mitra", tag:"good",    blurb:"The best-friend star. Highly favorable — support flows easily; good for important undertakings."},
   ];
   const NAK_WIDTH = 360/27, PADA_WIDTH = NAK_WIDTH/4;
+  const PURUSHARTHA = ["Dharma","Artha","Kama","Moksha"]; // pada 1–4, same order in every nakshatra
 
   function lordOf(idx){ return LORD_CYCLE[((idx%9)+9)%9]; }
   function taraFor(birthIdx, targetIdx){
@@ -891,7 +892,7 @@
     const profile = currentProfile();
     if (!profile) return;
     const r = readingFor(state.dateStr, state.timeStr, profile.nakshatraIndex);
-    readingStar.textContent = `${r.nakName} · pada ${r.pada}`;
+    readingStar.textContent = `${r.nakName} · pada ${r.pada} (${PURUSHARTHA[r.pada-1]})`;
     readingMeta.textContent = `${fmtDateDisplay(state.dateStr)}, ${fmtTimeDisplay(state.timeStr)} · ruled by ${r.lord}`;
     readingPill.textContent = r.tara.cat.name;
     readingPill.className = 'pill ' + r.tara.cat.tag;
